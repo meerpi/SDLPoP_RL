@@ -36,6 +36,13 @@ void fix_sound_priorities(void);
 
 // seg000:0000
 void pop_main() {
+	// Initialize g_argv if not set (for ctypes/RL usage)
+	static char* fake_argv[] = {"./prince", NULL};
+	if (g_argc == 0 || g_argv == NULL) {
+		g_argc = 1;
+		g_argv = fake_argv;
+	}
+
 	if (check_param("--version") || check_param("-v")) {
 		printf ("SDLPoP v%s\n", SDLPOP_VERSION);
 		exit(0);
@@ -150,6 +157,12 @@ void pop_main() {
 }
 
 byte* level_var_palettes;
+
+// Helper for RL API - initializes doorlink pointers
+void rl_init_doorlinks(void) {
+	doorlink1_ad = level.doorlinks1;
+	doorlink2_ad = level.doorlinks2;
+}
 
 // seg000:024F
 void init_game_main() {
@@ -1701,6 +1714,10 @@ void load_more_opt_graf(const char* filename) {
 
 // seg000:148D
 int do_paused() {
+	// Skip keyboard reading in RL step mode
+	extern int rl_step_mode;
+	if (rl_step_mode) return 0;
+
 #ifdef USE_REPLAY
 	if (replaying && skipping_replay) return 0;
 #endif

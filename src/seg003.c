@@ -19,6 +19,23 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
+#include <semaphore.h>
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <string.h>
+
+
+#define RL_ACTION_NONE    0
+#define RL_ACTION_LEFT    1
+#define RL_ACTION_RIGHT   2
+#define RL_ACTION_UP      3
+#define RL_ACTION_DOWN    4
+#define RL_ACTION_SHIFT   5
+
+int rl_step_mode = 0;
+int rl_action = 0;
+int rl_kid_dead = 0;  // Set to 1 when Kid dies, Python should reset
 
 // data:3D1A
 sbyte distance_mirror;
@@ -119,6 +136,10 @@ void play_level(int level_number) {
 		draw_level_first();
 		show_copyprot(0);
 		level_number = play_level_2();
+		// RL step mode: return after one frame
+		if (rl_step_mode) {
+			return;
+		}
 		// hacked...
 #ifdef USE_COPYPROT
 		if (enable_copyprot && level_number == custom->copyprot_level && !demo_mode) {
@@ -369,7 +390,45 @@ int play_level_2() {
 		guardhp_delta = 0;
 		hitp_delta = 0;
 		timers();
+
+		// RL step mode: decode action from rl_action global
+		if (rl_step_mode) {
+			control_x = 0;
+			control_y = 0;
+			control_shift = 0;
+			switch(rl_action) {
+				case RL_ACTION_LEFT:  control_x = -1; break;
+				case RL_ACTION_RIGHT: control_x = 1; break;
+				case RL_ACTION_UP:    control_y = -1; break;
+				case RL_ACTION_DOWN:  control_y = 1; break;
+				case RL_ACTION_SHIFT: control_shift = -1; break;
+			}
+		}
+
 		play_frame();
+
+		// RL step mode: return after one frame
+		if (rl_step_mode) {
+			draw_game_frame();
+			update_screen();
+			idle();
+			// Optional: limit frame rate for visual debugging (comment out for max speed)
+			do_simple_wait(timer_1);
+			
+			// Check if Kid is dead and auto-reset
+			if (Kid.alive >= 0) {
+				rl_kid_dead = 1;
+				// Auto reset: restore Kid to start position
+				hitp_curr = hitp_max = hitp_beg_lev;
+				load_level();
+				pos_guards();
+				do_startpos();
+				draw_level_first();
+			} else {
+				rl_kid_dead = 0;
+			}
+			return current_level;
+		}
 
 #ifdef USE_REPLAY
 		// At the exact "end of level" frame, preserve the seed to ensure reproducibility,

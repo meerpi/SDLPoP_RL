@@ -10,7 +10,7 @@ BIN = ../prince
 OS      := $(shell uname)
 
 CPPFLAGS += -Wall -D_GNU_SOURCE=1
-CFLAGS += -std=c99 -O2
+CFLAGS += -std=c99 -O2 -fPIC
 
 LIBS := $(shell pkg-config --libs sdl2 SDL2_image)
 CFLAGS += $(shell pkg-config --cflags sdl2 SDL2_image)
@@ -32,6 +32,11 @@ uninstall:
 
 $(BIN): $(OBJ)
 	$(CC) $(LDFLAGS) $(OBJ) -o $@ $(LIBS) -lm
+
+# Shared library for Python ctypes
+SHARED_OBJ = $(filter-out main.o,$(OBJ))
+shared: $(SHARED_OBJ)
+	$(CC) -shared -fPIC $(LDFLAGS) $(SHARED_OBJ) -o libSDLPoP.so $(LIBS) -lm
 
 %.o: %.c $(HFILES)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -c $<
