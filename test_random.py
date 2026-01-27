@@ -3,6 +3,7 @@
 test_random.py - Test RL API with random actions
 """
 import random
+import os
 from ctypes import CDLL, c_int, c_uint, Structure, POINTER, byref
 
 # Mirror the C struct
@@ -21,7 +22,11 @@ class RLState(Structure):
     ]
 
 # Load the shared library
-lib = CDLL("./SDLPoP/src/libSDLPoP.so")
+if os.path.exists("./SDLPoP/src/libSDLPoP.so"):
+    lib = CDLL("./SDLPoP/src/libSDLPoP.so")
+else:
+    # Fallback if running from inside SDLPoP or if file is elsewhere
+    lib = CDLL("./src/libSDLPoP.so")
 
 # Set up function signatures
 lib.rl_init.argtypes = [c_int, c_int]
@@ -48,17 +53,19 @@ RL_ACTION_SHIFT = 5
 print("Initializing game...")
 lib.rl_init(1, 0)
 
-# Random actions for N frames
-print("Running random actions...")
-for i in range(1000):
+# Random actions forever - press Ctrl+C to stop
+print("Running random actions... (Ctrl+C to stop)")
+i = 0
+while True:
     action = random.randint(0, 5)
     dead = lib.rl_step(action)
     
     if dead:
-        print(f"Died at frame {i}!")
-        break
+        print(f"Died at frame {i}! Resetting...")
+        lib.rl_reset(1)  # Reset to level 1
     
     if i % 100 == 0:
         print(f"Frame {i}...")
-
+    
+    i += 1
 print("Done!")
