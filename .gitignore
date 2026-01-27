@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+*.egg-info/
+
+# Build artifacts
+*.o
+*.obj
+*.exe
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Generated/debug files
+SDLPoP/rl_frames/
+SDLPoP/rl_frames.rgb
+SDLPoP/rl_state.jsonl
+
+# Ignore compiled shared library (will be rebuilt)
+SDLPoP/src/libSDLPoP.so
+SDLPoP/src/*.o
+SDLPoP/prince
