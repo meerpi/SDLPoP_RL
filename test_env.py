@@ -1,9 +1,5 @@
-#!/usr/bin/env python3
-"""
-Quick test of POPEnv to verify it works before training.
-"""
 import sys
-sys.path.insert(0, '/home/meerpi/curr_project/prince of persia')
+sys.path.insert(0, '.') 
 
 from POP_env import POPEnv
 import random
@@ -32,5 +28,5 @@ for i in range(10000):
         obs, info = env.reset()
 
 print(f"\nTotal reward: {total_reward:.2f}")
-print("Environment test PASSED!")
+print("Environment test PASSED!!")
 env.close()
