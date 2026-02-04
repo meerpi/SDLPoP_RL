@@ -413,6 +413,22 @@ class PoP_env(Env):
             prev_action / 8.0,
             float(self.have_sword.value > 0),
         ], dtype=np.float32)
+
+    def _get_info(self):
+        """Returns more info for hopeful future help."""
+        return {
+            "room": self.Kid.room,
+            "level": self.current_level.value,
+            "hp": self.hitp_curr.value,
+            "x": self.Kid.x,
+            "y": self.Kid.y,
+            "grid_x": self.Kid.curr_col,
+            "grid_y": self.Kid.curr_row,
+            "facing": self.Kid.direction,
+            "action_state": self.Kid.action,
+            "has_sword": self.have_sword.value,
+            "alive": self.rl_kid_dead.value == 0
+        }
     def reset(self, seed = None, options = None):
         super().reset(seed = seed)
 
@@ -435,8 +451,7 @@ class PoP_env(Env):
             "grid": self.grid.build_grid(),
             "state": self._get_state_vector(0)
         }
-        info = {"room": self.Kid.room, "hp": self.hitp_curr.value}
-        return obs, info
+        return obs, self._get_info()
 
     def step(self, action):
         alive = self.executor.execute(action)
@@ -452,8 +467,7 @@ class PoP_env(Env):
         terminated = not alive
         truncated = self.step_count >= self.max_steps
         
-        info = {"room": self.Kid.room, "hp": self.hitp_curr.value}
-        return obs, reward, terminated, truncated, info
+        return obs, reward, terminated, truncated, self._get_info()
 
     def close(self):
         pass 
