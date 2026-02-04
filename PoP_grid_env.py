@@ -281,11 +281,15 @@ class ActionExecutor:
         """Execute semantic action, return True if alive"""
         
         if action == ACT_RUN_LEFT:
+            if self.kid.action in LOCKED_STATES:
+                self.wait_for_ready()
             self.set_action(RL_ACTION_LEFT)
             self.advance_frame()
             return self.rl_kid_dead.value != 1
         
         elif action == ACT_RUN_RIGHT:
+            if self.kid.action in LOCKED_STATES:
+                self.wait_for_ready()
             self.set_action(RL_ACTION_RIGHT)
             self.advance_frame()
             return self.rl_kid_dead.value != 1
