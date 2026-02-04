@@ -207,12 +207,16 @@ class grid_obs:
                     grid[CH_INTERACTABLES, row, col] = 1
                 
                 if self.kid.curr_row == row and self.kid.curr_col == col:
-                    grid[CH_ENTITIES, row, col] = 1
+                    grid[CH_ENTITIES, row, col] = 1  # 1 = Kid
                 
                 if (self.guard.room == room and 
                     self.guard.curr_row == row and 
                     self.guard.curr_col == col):
-                    grid[CH_ENTITIES, row, col] = 1
+                    # If overlapping, use 3 (both). If just guard, use 2.
+                    if grid[CH_ENTITIES, row, col] == 1:
+                         grid[CH_ENTITIES, row, col] = 3 # Both
+                    else:
+                         grid[CH_ENTITIES, row, col] = 2 # 2 = Guard
         
         return grid
     
@@ -392,7 +396,7 @@ class PoP_env(Env):
         self.observation_space = spaces.Dict(
             {
                 "grid": spaces.Box(
-                    low=0, high=1, shape=(5, 3, 10), dtype=np.uint8
+                    low=0, high=255, shape=(5, 3, 10), dtype=np.uint8
                 ),
                 "state" : spaces.Box(low=0, high=1, shape=(7,), dtype=np.float32)
             }
@@ -410,8 +414,8 @@ class PoP_env(Env):
     def _get_state_vector(self, prev_action=0):
         return np.array([
             self.Kid.room / 24.0,
-            self.Kid.x / 256.0,
-            self.Kid.y / 256.0,
+            self.Kid.x / 255.0,
+            self.Kid.y / 255.0,
             self.hitp_curr.value / 10.0,
             self.current_level.value / 14.0,
             prev_action / 8.0,
@@ -449,6 +453,9 @@ class PoP_env(Env):
         self.start_level.value = 1
         self.rl_kid_dead.value = 0
         self.step_count = 0
+        self.rl_kid_dead.value = 0
+        self.step_count = 0
+        self.prev_level = self.current_level.value # Track level for completion
         self.executor.set_action(RL_ACTION_NONE)
 
         obs = {
@@ -467,6 +474,12 @@ class PoP_env(Env):
         }
         
         reward = 0.01 if alive else -1.0
+        
+        # Check for Level Completion
+        if self.current_level.value > self.prev_level:
+            reward += 100.0
+            print(f"Level {self.prev_level} Completed!")
+            self.prev_level = self.current_level.value
         
         terminated = not alive
         truncated = self.step_count >= self.max_steps
