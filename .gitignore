@@ -1,19 +1,13 @@
-# Build artifacts
-*.o
-*.so
-*.pyc
+old_pixel_implementation/
 __pycache__/
-
-# Virtual environment
-.venv/
-
-# IDE
-.vscode/
-.idea/
-
-# Logs and runs
+*.pyc
+*.so
+*.o
+*.a
+videos/
 runs/
+*.mp4
 *.log
-
-# OS files
 .DS_Store
+SDLPoP/prince
+SDLPoP/saved_models/

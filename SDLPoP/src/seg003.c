@@ -31,6 +31,14 @@ The authors of this program may be contacted at https://forum.princed.org
 #define RL_ACTION_UP 3
 #define RL_ACTION_DOWN 4
 #define RL_ACTION_SHIFT 5
+#define RL_ACTION_UP_LEFT 6
+#define RL_ACTION_UP_RIGHT 7
+#define RL_ACTION_SHIFT_LEFT 8
+#define RL_ACTION_SHIFT_RIGHT 9
+#define RL_ACTION_SHIFT_UP 10
+#define RL_ACTION_SHIFT_DOWN 11
+#define RL_ACTION_DOWN_LEFT 12
+#define RL_ACTION_DOWN_RIGHT 13
 
 int rl_step_mode = 0;
 int rl_action = 0;
@@ -434,6 +442,38 @@ int play_level_2() {
         break;
       case RL_ACTION_SHIFT:
         control_shift = -1;
+        break;
+      case RL_ACTION_UP_LEFT:
+        control_x = -1;
+        control_y = -1;
+        break;
+      case RL_ACTION_UP_RIGHT:
+        control_x = 1;
+        control_y = -1;
+        break;
+      case RL_ACTION_SHIFT_LEFT:
+        control_x = -1;
+        control_shift = -1;
+        break;
+      case RL_ACTION_SHIFT_RIGHT:
+        control_x = 1;
+        control_shift = -1;
+        break;
+      case RL_ACTION_SHIFT_UP:
+        control_y = -1;
+        control_shift = -1;
+        break;
+      case RL_ACTION_SHIFT_DOWN:
+        control_y = 1;
+        control_shift = -1;
+        break;
+      case RL_ACTION_DOWN_LEFT:
+        control_x = -1;
+        control_y = 1;
+        break;
+      case RL_ACTION_DOWN_RIGHT:
+        control_x = 1;
+        control_y = 1;
         break;
       }
     }
