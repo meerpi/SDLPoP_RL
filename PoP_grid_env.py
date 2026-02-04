@@ -96,7 +96,7 @@ class CharStruct(Structure):
         ("frame", c_ubyte),
         ("x", c_ubyte),
         ("y", c_ubyte),
-        ("direction", c_byte),   # 0 = right, -1 = left
+        ("direction", c_byte),  
         ("curr_col", c_byte),
         ("curr_row", c_byte),
         ("action", c_ubyte),     # Current action state
@@ -165,7 +165,7 @@ class grid_obs:
         grid = np.zeros((5,3,10),dtype = np.uint8)
         room = self.kid.room
         if room < 1 or room > 24:
-            return grid  # Invalid room, return empty grid
+            return grid 
             
         tiles, modif = self.get_room_grid(room)
 
@@ -355,84 +355,105 @@ class ActionExecutor:
 
 
 class PoP_env(Env):
-        def __init__(self,headless=True, max_steps=10000):
+    def __init__(self,headless=True, max_steps=10000):
 
-            super().__init__()
-            self.headless = headless
-            self.max_steps = max_steps
-            os.environ['SDL_AUDIODRIVER'] = 'dummy'
-            if headless:
-                os.environ['SDL_VIDEODRIVER'] = 'dummy' 
-            self.path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "SDLPoP")
-            os.chdir(self.path)
-            self.lib = CDLL(os.path.join(self.path, "src/libSDLPoP.so"))
+        super().__init__()
+        self.headless = headless
+        self.max_steps = max_steps
+        os.environ['SDL_AUDIODRIVER'] = 'dummy'
+        if headless:
+            os.environ['SDL_VIDEODRIVER'] = 'dummy' 
+        self.path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "SDLPoP")
+        os.chdir(self.path)
+        self.lib = CDLL(os.path.join(self.path, "src/libSDLPoP.so"))
 
-            self.rl_step_mode = c_int.in_dll(self.lib, "rl_step_mode")
-            self.rl_action = c_int.in_dll(self.lib, "rl_action")
-            self.start_level = c_int.in_dll(self.lib, "start_level")
-            self.rl_kid_dead = c_int.in_dll(self.lib, "rl_kid_dead")
-            self.current_level = c_short.in_dll(self.lib, "current_level")
-            self.hitp_curr = c_short.in_dll(self.lib, "hitp_curr")
-            self.have_sword = c_short.in_dll(self.lib, "have_sword")
-        
+        self.rl_step_mode = c_int.in_dll(self.lib, "rl_step_mode")
+        self.rl_action = c_int.in_dll(self.lib, "rl_action")
+        self.start_level = c_int.in_dll(self.lib, "start_level")
+        self.Kid = CharStruct.in_dll(self.lib, "Kid")
 
-            self.control_x = c_byte.in_dll(self.lib, "control_x")      # -1=left, 0=none, 1=right
-            self.control_y = c_byte.in_dll(self.lib, "control_y")      # -1=up, 0=none, 1=down
-            self.control_shift = c_byte.in_dll(self.lib, "control_shift")  # 0=released, -1=held
-        
-            self.Kid = CharStruct.in_dll(self.lib, "Kid")
-            self.Guard = CharStruct.in_dll(self.lib, "Guard")
-            self.level = LevelType.in_dll(self.lib, "level")
-            self.observation_space = spaces.Box(
-                low=0, high=1, shape=(5, 3, 10), dtype=np.uint8
-            )
-            self.action_space = spaces.Discrete(9)  # 9 semantic actions
+        self.rl_kid_dead = c_int.in_dll(self.lib, "rl_kid_dead")
+        self.current_level = c_short.in_dll(self.lib, "current_level")
+        self.hitp_curr = c_short.in_dll(self.lib, "hitp_curr")
+        self.have_sword = c_short.in_dll(self.lib, "have_sword")
+    
 
-            self.grid = grid_obs(self.level, self.Kid, self.Guard)
-            self.executor = ActionExecutor(
-                self.lib, self.Kid, 
-                self.rl_action,
-                self.rl_kid_dead
-            )
-            self.step_count = 0
-            self.initialized = False
+        self.control_x = c_byte.in_dll(self.lib, "control_x")      # -1=left, 0=none, 1=right
+        self.control_y = c_byte.in_dll(self.lib, "control_y")      # -1=up, 0=none, 1=down
+        self.control_shift = c_byte.in_dll(self.lib, "control_shift")  # 0=released, -1=held
+    
+        self.Kid = CharStruct.in_dll(self.lib, "Kid")
+        self.Guard = CharStruct.in_dll(self.lib, "Guard")
+        self.level = LevelType.in_dll(self.lib, "level")
+        self.observation_space = spaces.Dict(
+            {
+                "grid": spaces.Box(
+                    low=0, high=1, shape=(5, 3, 10), dtype=np.uint8
+                ),
+                "state" : spaces.Box(low=0, high=1, shape=(7,), dtype=np.float32)
+            }
+        )
+        self.action_space = spaces.Discrete(9)  # 9 semantic actions
 
-        def reset(self, seed = None, options = None):
-            super().reset(seed = seed)
+        self.grid = grid_obs(self.level, self.Kid, self.Guard)
+        self.executor = ActionExecutor(
+            self.lib, self.Kid, 
+            self.rl_action,
+            self.rl_kid_dead
+        )
+        self.step_count = 0
+        self.initialized = False
+    def _get_state_vector(self, prev_action=0):
+        return np.array([
+            self.Kid.room / 24.0,
+            self.Kid.x / 256.0,
+            self.Kid.y / 256.0,
+            self.hitp_curr.value / 10.0,
+            self.current_level.value / 14.0,
+            prev_action / 8.0,
+            float(self.have_sword.value > 0),
+        ], dtype=np.float32)
+    def reset(self, seed = None, options = None):
+        super().reset(seed = seed)
 
-            if not self.initialized:
-                self.rl_step_mode.value = 1
-                self.start_level.value = 1
-                self.lib.pop_main()
-                self.initialized = True
-            
-            else :
-                self.lib.restore_room_after_quick_load()
-
+        if not self.initialized:
             self.rl_step_mode.value = 1
             self.start_level.value = 1
-            self.rl_kid_dead.value = 0
-            self.step_count = 0
-            self.executor.set_action(RL_ACTION_NONE)
-    
-            obs = self.grid.build_grid()
-            info = {"room": self.Kid.room, "hp": self.hitp_curr.value}
-            return obs, info
+            self.lib.pop_main()
+            self.initialized = True
+        
+        else :
+            self.lib.restore_room_after_quick_load()
 
-        def step(self, action):
-            alive = self.executor.execute(action)
-            self.step_count += 1
-            
-            obs = self.grid.build_grid()
-            
-            # Simple reward: survive = +0.01, die = -1.0
-            reward = 0.01 if alive else -1.0
-            
-            terminated = not alive
-            truncated = self.step_count >= self.max_steps
-            
-            info = {"room": self.Kid.room, "hp": self.hitp_curr.value}
-            return obs, reward, terminated, truncated, info
+        self.rl_step_mode.value = 1
+        self.start_level.value = 1
+        self.rl_kid_dead.value = 0
+        self.step_count = 0
+        self.executor.set_action(RL_ACTION_NONE)
 
-        def close(self):
-            pass  # SDL cleanup handled by library
+        obs = {
+            "grid": self.grid.build_grid(),
+            "state": self._get_state_vector(0)
+        }
+        info = {"room": self.Kid.room, "hp": self.hitp_curr.value}
+        return obs, info
+
+    def step(self, action):
+        alive = self.executor.execute(action)
+        self.step_count += 1
+        
+        obs = {
+            "grid": self.grid.build_grid(),
+            "state": self._get_state_vector(action)
+        }
+        
+        reward = 0.01 if alive else -1.0
+        
+        terminated = not alive
+        truncated = self.step_count >= self.max_steps
+        
+        info = {"room": self.Kid.room, "hp": self.hitp_curr.value}
+        return obs, reward, terminated, truncated, info
+
+    def close(self):
+        pass 
