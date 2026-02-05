@@ -281,6 +281,18 @@ class ActionExecutor:
         self.set_action(RL_ACTION_NONE)
         return self.rl_kid_dead.value != 1
     
+    def wait_for_ready_keep_input(self, action_code):
+        """Block until ready, but KEEP HOLDING the input (for jumps to grab ledges)"""
+        frames = 0
+        while self.kid.action in LOCKED_STATES:
+            self.set_action(action_code)  # Keep holding!
+            self.advance_frame()
+            frames += 1
+            if self.rl_kid_dead.value == 1 or frames >= self.MAX_WAIT_FRAMES:
+                break
+        self.set_action(RL_ACTION_NONE)  # Release only after landing
+        return self.rl_kid_dead.value != 1
+    
     def execute(self, action):
         """Execute semantic action, return True if alive"""
         
@@ -319,7 +331,7 @@ class ActionExecutor:
         
         elif action == ACT_JUMP:
             self.wait_for_action_start({STATE_RUN_JUMP, STATE_MIDAIR, STATE_FREEFALL}, RL_ACTION_UP)
-            self.wait_for_ready()
+            self.wait_for_ready_keep_input(RL_ACTION_UP)  # Keep holding UP to grab ledges
             return self.rl_kid_dead.value != 1
         
         elif action == ACT_INTERACT:
@@ -348,22 +360,22 @@ class ActionExecutor:
             return self.rl_kid_dead.value != 1
         
         elif action == ACT_JUMP_LEFT:
-            # UP+LEFT, hold until jump starts
+            # UP+LEFT, hold until jump starts, keep holding to grab ledges
             self.wait_for_action_start({STATE_RUN_JUMP, STATE_MIDAIR, STATE_FREEFALL}, RL_ACTION_UP_LEFT)
-            self.wait_for_ready()
+            self.wait_for_ready_keep_input(RL_ACTION_UP_LEFT)
             return self.rl_kid_dead.value != 1
         
         elif action == ACT_JUMP_RIGHT:
-            # UP+RIGHT, hold until jump starts
+            # UP+RIGHT, hold until jump starts, keep holding to grab ledges
             self.wait_for_action_start({STATE_RUN_JUMP, STATE_MIDAIR, STATE_FREEFALL}, RL_ACTION_UP_RIGHT)
-            self.wait_for_ready()
+            self.wait_for_ready_keep_input(RL_ACTION_UP_RIGHT)
             return self.rl_kid_dead.value != 1
         
         return True
 
 
 class PoP_env(Env):
-    def __init__(self,headless=True, max_steps=10000):
+    def __init__(self,headless=False, max_steps=10000):
 
         super().__init__()
         self.headless = headless
@@ -411,6 +423,13 @@ class PoP_env(Env):
         )
         self.step_count = 0
         self.initialized = False
+        
+        # Reward state
+        self.visited_rooms = set()
+        self.room_visit_counts = {}
+        self.steps_in_room = 0
+        self.prev_room = None
+        self.prev_hp = None
     def _get_state_vector(self, prev_action=0):
         return np.array([
             self.Kid.room / 24.0,
@@ -453,10 +472,15 @@ class PoP_env(Env):
         self.start_level.value = 1
         self.rl_kid_dead.value = 0
         self.step_count = 0
-        self.rl_kid_dead.value = 0
-        self.step_count = 0
         self.prev_level = self.current_level.value # Track level for completion
         self.executor.set_action(RL_ACTION_NONE)
+        
+        # Reset reward state
+        self.visited_rooms = {self.Kid.room}
+        self.room_visit_counts = {self.Kid.room: 1}
+        self.steps_in_room = 0
+        self.prev_room = self.Kid.room
+        self.prev_hp = self.hitp_curr.value
 
         obs = {
             "grid": self.grid.build_grid(),
@@ -467,15 +491,48 @@ class PoP_env(Env):
     def step(self, action):
         alive = self.executor.execute(action)
         self.step_count += 1
+        current_room = self.Kid.room
         
         obs = {
             "grid": self.grid.build_grid(),
             "state": self._get_state_vector(action)
         }
         
-        reward = 0.01 if alive else -1.0
+        reward = 0.0
         
-        # Check for Level Completion
+        # Survival bonus - reward staying alive
+        if alive:
+            reward += 0.01
+        else:
+            reward -= 5.0  # Reduced death penalty for fearless exploration
+        
+        # HP loss
+        current_hp = self.hitp_curr.value
+        if self.prev_hp is not None and current_hp < self.prev_hp:
+            reward -= 0.5 * (self.prev_hp - current_hp)
+        self.prev_hp = current_hp
+        
+        # New room bonus
+        if current_room not in self.visited_rooms:
+            reward += 10.0
+            self.visited_rooms.add(current_room)
+        
+        # Stagnation in same room
+        if current_room == self.prev_room:
+            self.steps_in_room += 1
+        else:
+            self.steps_in_room = 0
+            self.prev_room = current_room
+        
+        if self.steps_in_room > 500:
+            reward -= 0.05
+        
+        # Loop detection - penalize revisiting rooms too often
+        self.room_visit_counts[current_room] = self.room_visit_counts.get(current_room, 0) + 1
+        if self.room_visit_counts[current_room] > 3:
+            reward -= 0.5
+        
+        # Level completion
         if self.current_level.value > self.prev_level:
             reward += 100.0
             print(f"Level {self.prev_level} Completed!")
