@@ -19,38 +19,6 @@ The authors of this program may be contacted at https://forum.princed.org
 */
 
 #include "common.h"
-#include <fcntl.h>
-#include <semaphore.h>
-#include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
-
-#define RL_ACTION_NONE 0
-#define RL_ACTION_LEFT 1
-#define RL_ACTION_RIGHT 2
-#define RL_ACTION_UP 3
-#define RL_ACTION_DOWN 4
-#define RL_ACTION_SHIFT 5
-#define RL_ACTION_UP_LEFT 6
-#define RL_ACTION_UP_RIGHT 7
-#define RL_ACTION_SHIFT_LEFT 8
-#define RL_ACTION_SHIFT_RIGHT 9
-#define RL_ACTION_SHIFT_UP 10
-#define RL_ACTION_SHIFT_DOWN 11
-#define RL_ACTION_DOWN_LEFT 12
-#define RL_ACTION_DOWN_RIGHT 13
-
-int rl_step_mode = 0;
-int rl_action = 0;
-int rl_kid_dead = 0; // Set to 1 when Kid dies, Python should reset
-
-// Save a frame to a file for RL debugging
-void rl_save_frame(const char *filename) {
-  SDL_Surface *surface = get_final_surface();
-  if (surface != NULL) {
-    IMG_SavePNG(surface, filename);
-  }
-}
 
 // data:3D1A
 sbyte distance_mirror;
@@ -100,8 +68,7 @@ void play_level(int level_number) {
       }
       cutscene_func =
           tbl_cutscenes[custom->tbl_cutscenes_by_index[level_number]];
-      if (cutscene_func != NULL
-
+      if (cutscene_func != NULL && !RL_state
 #ifdef USE_REPLAY
           && !(recording || replaying)
 #endif
@@ -155,10 +122,6 @@ void play_level(int level_number) {
     draw_level_first();
     show_copyprot(0);
     level_number = play_level_2();
-    // RL step mode: return after one frame
-    if (rl_step_mode) {
-      return;
-    }
     // hacked...
 #ifdef USE_COPYPROT
     if (enable_copyprot && level_number == custom->copyprot_level &&
@@ -276,7 +239,9 @@ void draw_level_first() {
 
   // Busy waiting!
   start_timer(timer_1, 5);
-  do_simple_wait(1);
+  if (!RL_state || !rl_headless) {
+    do_simple_wait(1);
+  }
 }
 
 // seg003:037B
@@ -421,87 +386,12 @@ int play_level_2() {
     guardhp_delta = 0;
     hitp_delta = 0;
     timers();
-
-    // RL step mode: decode action from rl_action global
-    if (rl_step_mode) {
-      control_x = 0;
-      control_y = 0;
-      control_shift = 0;
-      switch (rl_action) {
-      case RL_ACTION_LEFT:
-        control_x = -1;
-        break;
-      case RL_ACTION_RIGHT:
-        control_x = 1;
-        break;
-      case RL_ACTION_UP:
-        control_y = -1;
-        break;
-      case RL_ACTION_DOWN:
-        control_y = 1;
-        break;
-      case RL_ACTION_SHIFT:
-        control_shift = -1;
-        break;
-      case RL_ACTION_UP_LEFT:
-        control_x = -1;
-        control_y = -1;
-        break;
-      case RL_ACTION_UP_RIGHT:
-        control_x = 1;
-        control_y = -1;
-        break;
-      case RL_ACTION_SHIFT_LEFT:
-        control_x = -1;
-        control_shift = -1;
-        break;
-      case RL_ACTION_SHIFT_RIGHT:
-        control_x = 1;
-        control_shift = -1;
-        break;
-      case RL_ACTION_SHIFT_UP:
-        control_y = -1;
-        control_shift = -1;
-        break;
-      case RL_ACTION_SHIFT_DOWN:
-        control_y = 1;
-        control_shift = -1;
-        break;
-      case RL_ACTION_DOWN_LEFT:
-        control_x = -1;
-        control_y = 1;
-        break;
-      case RL_ACTION_DOWN_RIGHT:
-        control_x = 1;
-        control_y = 1;
-        break;
-      }
-    }
-
+    if (RL_state)
+      rl_pre_frame(); /* gate: block until Python authorizes this frame */
     play_frame();
-
-    // RL step mode: return after one frame
-    if (rl_step_mode) {
-      draw_game_frame();
-      update_screen();
-      idle();
-      // Optional: limit frame rate for visual debugging (comment out for max
-      // speed) do_simple_wait(timer_1);  // DISABLED for max RL speed
-
-      // Check if Kid is dead and auto-reset
-      if (Kid.alive >= 0) {
-        rl_kid_dead = 1;
-        // Auto reset: restore Kid to start position
-        hitp_curr = hitp_max = hitp_beg_lev;
-        load_level();
-        pos_guards();
-        do_startpos();
-        draw_level_first();
-      } else {
-        rl_kid_dead = 0;
-      }
-      return current_level;
-    }
+    pop_frame_counter++;
+    if (RL_state)
+      rl_frame_hook();
 
 #ifdef USE_REPLAY
     // At the exact "end of level" frame, preserve the seed to ensure
@@ -518,10 +408,15 @@ int play_level_2() {
       return current_level;
     } else {
       if (next_level == current_level || check_sound_playing()) {
-        draw_game_frame();
-        flash_if_hurt();
-        remove_flash_if_hurt();
-        do_simple_wait(timer_1);
+        if (!RL_state || !rl_headless) {
+          draw_game_frame();
+          flash_if_hurt();
+          remove_flash_if_hurt();
+          do_simple_wait(timer_1);
+        }
+        if (RL_state && rl_headless) {
+          process_events();
+        }
       } else {
         stop_sounds();
         hitp_beg_lev = hitp_max;

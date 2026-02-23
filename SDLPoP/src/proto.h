@@ -18,12 +18,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 The authors of this program may be contacted at https://forum.princed.org
 */
 
-#ifndef PROTO_H
-#define PROTO_H
-
-#include "config.h"
-#include "types.h"
-
 // SEG000.C
 void pop_main(void);
 void init_game_main(void);
@@ -213,7 +207,6 @@ byte get_tile_at_kid(int xpos);
 void do_mouse(void);
 int flash_if_hurt(void);
 void remove_flash_if_hurt(void);
-void rl_save_frame(const char *filename);
 
 // SEG004.C
 void check_collisions(void);
@@ -773,4 +766,26 @@ void init_midi(void);
 void midi_callback(void *userdata, Uint8 *stream, int len);
 void play_midi_sound(sound_buffer_type *buffer);
 
-#endif // PROTO_H
+// rl_bridge.c
+typedef enum RL_controls {
+  UP = 1,
+  DOWN = 2,
+  LEFT = 3,
+  RIGHT = 4,
+  SHIFT_UP = 5,
+  SHIFT_DOWN = 6,
+  SHIFT_LEFT = 7,
+  SHIFT_RIGHT = 8,
+  UP_LEFT = 9,
+  UP_RIGHT = 10,
+  DOWN_LEFT = 11,
+  DOWN_RIGHT = 12,
+  INTERACT = 13,
+} RL_controls;
+void rl_inject_control(int action, bool pressed);
+void rl_get_data(void *out);
+void rl_init_sync(void);
+void rl_pre_frame(void);
+void rl_sync_wait(int n_frames);
+void rl_set_start_room(unsigned char room, unsigned char pos, signed char dir);
+void rl_frame_hook(void);
