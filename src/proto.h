@@ -18,6 +18,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 The authors of this program may be contacted at https://forum.princed.org
 */
 
+// RL BRIDGE
+extern int RL_state;
+extern int rl_headless;
+extern uint64_t pop_frame_counter;
+void rl_pre_frame(void);
+void rl_frame_hook(void);
+
 // SEG000.C
 void pop_main(void);
 void init_game_main(void);
