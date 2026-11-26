@@ -371,8 +371,10 @@ int play_level_2() {
 		guardhp_delta = 0;
 		hitp_delta = 0;
 		timers();
-		if (RL_state)
+		if (RL_state) {
 			rl_pre_frame(); /* gate: block until Python authorizes this frame */
+			process_events(); /* drain RL-injected SDL key events before play_frame() (matches human timing) */
+		}
 		play_frame();
 		pop_frame_counter++;
 		if (RL_state)
@@ -389,7 +391,7 @@ int play_level_2() {
 
 		if (is_restart_level) {
 			is_restart_level = 0;
-			return current_level;
+			return next_level;
 		} else {
 			if (next_level == current_level || (check_sound_playing() && !RL_state)) {
 				if (!RL_state || !rl_headless) {
@@ -397,9 +399,6 @@ int play_level_2() {
 					flash_if_hurt();
 					remove_flash_if_hurt();
 					do_simple_wait(timer_1);
-				}
-				if (RL_state && rl_headless) {
-					process_events();
 				}
 			} else {
 				stop_sounds();

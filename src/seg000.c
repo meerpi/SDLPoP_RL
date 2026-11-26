@@ -158,12 +158,6 @@ void pop_main() {
 
 byte* level_var_palettes;
 
-// Helper for RL API - initializes doorlink pointers
-void rl_init_doorlinks(void) {
-	doorlink1_ad = level.doorlinks1;
-	doorlink2_ad = level.doorlinks2;
-}
-
 // seg000:024F
 void init_game_main() {
 	doorlink1_ad = /*&*/level.doorlinks1;
@@ -1714,10 +1708,6 @@ void load_more_opt_graf(const char* filename) {
 
 // seg000:148D
 int do_paused() {
-	// Skip keyboard reading in RL step mode
-	extern int rl_step_mode;
-	if (rl_step_mode) return 0;
-
 #ifdef USE_REPLAY
 	if (replaying && skipping_replay) return 0;
 #endif

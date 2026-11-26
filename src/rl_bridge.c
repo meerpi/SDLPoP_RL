@@ -56,9 +56,9 @@ void rl_frame_hook(void) {
     int target = rl_request_restart_level;
     rl_request_restart_level = -1;
 
-    /* Use the same mechanism as Ctrl+A restart */
+    /* Use the same mechanism as Ctrl+A restart; keep current_level so load_lev_spr runs if level changed */
     stop_sounds();
-    current_level = target;
+    next_level = target;
     is_restart_level = 1;
   }
 
